@@ -41,6 +41,7 @@ module uart_core #(
     // ECC status
     output wire             ecc_corr,
     output wire             ecc_uncorr,
+    output wire             ecc_dropped,  // ECC half codeword thrown away
     // line monitor
     input  wire             mon_clr,
     output wire [15:0]      mon_frames,
@@ -116,13 +117,11 @@ module uart_core #(
             .busy(tx_busy), .done(tx_done),
             .f_start(f_tx_start), .f_data(f_tx_data),
             .f_busy(f_tx_busy), .f_done(f_tx_done));
-        /* verilator lint_off PINCONNECTEMPTY */
         uart_ecc_rx #(.DIV_W(DIV_W)) u_erx (
             .clk(clk), .rst_n(rst_n), .divisor(div_active),
             .f_valid(f_rx_valid), .f_data(f_rx_data), .f_err(f_ferr),
             .data(rx_data), .valid(rx_valid), .corrected(ecc_corr),
-            .uncorrectable(ecc_uncorr), .dropped());
-        /* verilator lint_on PINCONNECTEMPTY */
+            .uncorrectable(ecc_uncorr), .dropped(ecc_dropped));
     end else begin : g_no_ecc
         assign f_tx_start = tx_start;
         assign f_tx_data  = tx_data;
@@ -130,8 +129,9 @@ module uart_core #(
         assign tx_done    = f_tx_done;
         assign rx_data    = f_rx_data;
         assign rx_valid   = f_rx_valid;
-        assign ecc_corr   = 1'b0;
-        assign ecc_uncorr = 1'b0;
+        assign ecc_corr    = 1'b0;
+        assign ecc_uncorr  = 1'b0;
+        assign ecc_dropped = 1'b0;
     end endgenerate
 
     // ---------------- line monitor ----------------

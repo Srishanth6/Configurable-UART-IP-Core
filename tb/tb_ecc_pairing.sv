@@ -18,7 +18,7 @@ module tb_ecc_pairing;
     logic [7:0] tx_data = 0;
     logic tx, tx_busy, tx_done;
     logic [7:0] rx_data;
-    logic rx_valid, parity_err, frame_err, ecc_corr, ecc_uncorr;
+    logic rx_valid, parity_err, frame_err, ecc_corr, ecc_uncorr, ecc_dropped;
     logic corrupt = 0;
     wire  rx_line = tx & ~corrupt;
 
@@ -27,7 +27,7 @@ module tb_ecc_pairing;
         .tx_start(tx_start), .tx_data(tx_data), .tx(tx), .tx_busy(tx_busy), .tx_done(tx_done),
         .rx(rx_line), .rx_data(rx_data), .rx_valid(rx_valid), .parity_err(parity_err), .frame_err(frame_err),
         .abd_start(1'b0), .mon_clr(1'b0),
-        .ecc_corr(ecc_corr), .ecc_uncorr(ecc_uncorr)
+        .ecc_corr(ecc_corr), .ecc_uncorr(ecc_uncorr), .ecc_dropped(ecc_dropped)
     );
 
     logic [7:0] bytes [0:N-1];
@@ -35,6 +35,8 @@ module tb_ecc_pairing;
     logic       got_bad [0:31];   // corrected or uncorrectable flag on that byte
     int n_got = 0;
     int n_drop = 0;
+    int n_port_drop = 0;
+    int n_port_mismatch = 0;
     int n_ferr = 0;
     int pass_count = 0, fail_count = 0;
 
@@ -45,6 +47,9 @@ module tb_ecc_pairing;
             n_got          <= n_got + 1;
         end
         if (rst_n && dut.g_ecc.u_erx.dropped) n_drop <= n_drop + 1;
+        if (rst_n && ecc_dropped) n_port_drop <= n_port_drop + 1;
+        // The port must follow the internal drop pulse on every clock.
+        if (rst_n && (ecc_dropped !== dut.g_ecc.u_erx.dropped)) n_port_mismatch <= n_port_mismatch + 1;
         if (rst_n && frame_err) n_ferr <= n_ferr + 1;
     end
 
@@ -71,7 +76,7 @@ module tb_ecc_pairing;
             rst_n = 1;
             repeat (5) @(posedge clk);
             frame_no = 0;
-            n_got = 0; n_drop = 0; n_ferr = 0;
+            n_got = 0; n_drop = 0; n_port_drop = 0; n_port_mismatch = 0; n_ferr = 0;
         end
     endtask
 
@@ -135,12 +140,16 @@ module tb_ecc_pairing;
         send_stream(0);
         check_stream(-1, "clean stream");
         check(n_drop == 0 && n_ferr == 0, "clean stream: no drops or frame errors");
+        check(n_port_drop == 0, "clean stream: ecc_dropped stays low");
+        check(n_port_mismatch == 0, "clean stream: ecc_dropped matches the internal drop flag");
 
         // frame 3 = first half of byte 1 (0x22)
         reset_dut();
         send_stream(3);
         check(n_ferr == 1, "bad first half: exactly one frame error");
         check(n_drop == 1, "bad first half: the damaged byte is reported as dropped");
+        check(n_port_drop == 1, "bad first half: ecc_dropped pulses once");
+        check(n_port_mismatch == 0, "bad first half: ecc_dropped matches the internal drop flag");
         check_stream(1, "bad first half of 0x22");
 
         // frame 4 = second half of byte 1 (0x22)
@@ -148,6 +157,8 @@ module tb_ecc_pairing;
         send_stream(4);
         check(n_ferr == 1, "bad second half: exactly one frame error");
         check(n_drop == 1, "bad second half: the damaged byte is reported as dropped");
+        check(n_port_drop == 1, "bad second half: ecc_dropped pulses once");
+        check(n_port_mismatch == 0, "bad second half: ecc_dropped matches the internal drop flag");
         check_stream(1, "bad second half of 0x22");
 
         // frame 1 = first half of byte 0 (0x11)

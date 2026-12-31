@@ -95,7 +95,7 @@ The TX and RX have separate baud generators. This lets the low-power mode stop o
 | `rx_data`, `rx_valid`, `parity_err`, `frame_err` | out | 8,1,1,1 | received byte, 1-clock pulses |
 | `abd_start` / `abd_busy`, `abd_locked`, `abd_err` | in / out | 1 | auto-baud control/status |
 | `div_active` | out | `DIV_W` | divisor in use (auto-baud result once locked) |
-| `ecc_corr`, `ecc_uncorr` | out | 1 | SECDED corrected / uncorrectable flags |
+| `ecc_corr`, `ecc_uncorr`, `ecc_dropped` | out | 1 | SECDED corrected / uncorrectable flags, and a 1-clock pulse when an ECC half codeword is thrown away |
 | `mon_clr` / `mon_frames`, `mon_parity`, `mon_framing`, `mon_corr`, `mon_uncorr` | in / out | 1 / 16 | line-monitor clear and counters |
 | `mon_drift_last`, `mon_drift_max`, `mon_health` | out | 5 (signed), 4, 7 | bit-edge drift (1/16 bit) and health 0-100 |
 
@@ -378,8 +378,8 @@ What each column is:
 
 - Only 8 data bits and 1 stop bit are supported, with no FIFO and no RTS/CTS flow control.
 - Auto-baud needs exactly 0x55 as 8N1, and its accuracy is limited by integer divisors at high baud/clock ratios: 0/40 bytes at 921600 baud with a 50 MHz clock.
-- ECC halves the throughput (two frames per byte), and pairing depends on a timeout, so a lost frame can drop a byte. That is reported as `dropped`, not corrected.
-- ECC frames carry no first-half/second-half marker. If a frame is lost completely (no frame error, for example a missing start bit), the pairing can still shift until the line goes idle and the timeout drops the half codeword. A frame with a bad stop bit is handled: the damaged byte is dropped and the next frame starts a new pair (`tb/tb_ecc_pairing.sv`). The internal `dropped` flag is not brought out to a port.
+- ECC halves the throughput (two frames per byte), and pairing depends on a timeout, so a lost frame can drop a byte. The core pulses `ecc_dropped` for one clock when a half codeword is thrown away. There is no register wrapper, so this is a port, not a status register bit.
+- ECC frames carry no first-half/second-half marker. If a frame is lost completely (no frame error, for example a missing start bit), the pairing can still shift until the line goes idle and the timeout drops the half codeword. A frame with a bad stop bit is handled: the damaged byte is dropped and the next frame starts a new pair (`tb/tb_ecc_pairing.sv`). `ecc_dropped` is the old internal `dropped` flag, now brought out as a port.
 - The power result is a toggle count from RTL simulation only. It is not a power estimate.
 - Fmax is a nextpnr estimate with unconstrained pins, not a board result.
 - All verification is simulation. There was no formal verification, no gate-level simulation and no FPGA hardware test. Coverage is measured as test-case counts and assertion hit counts, not as tool-collected functional coverage.
