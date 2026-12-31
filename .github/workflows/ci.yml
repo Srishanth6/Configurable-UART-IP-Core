@@ -43,6 +43,8 @@ jobs:
         run: make neg
       - name: Optional-feature tests
         run: make features
+      - name: ECC pairing after a bad stop bit
+        run: make ecc_pairing
       - name: Edge cases + extra SVA
         run: make edge
       - name: Low-power toggle proxy
