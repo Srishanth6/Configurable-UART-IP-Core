@@ -379,6 +379,7 @@ What each column is:
 - Only 8 data bits and 1 stop bit are supported, with no FIFO and no RTS/CTS flow control.
 - Auto-baud needs exactly 0x55 as 8N1, and its accuracy is limited by integer divisors at high baud/clock ratios: 0/40 bytes at 921600 baud with a 50 MHz clock.
 - ECC halves the throughput (two frames per byte), and pairing depends on a timeout, so a lost frame can drop a byte. That is reported as `dropped`, not corrected.
+- ECC frames carry no first-half/second-half marker. If a frame is lost completely (no frame error, for example a missing start bit), the pairing can still shift until the line goes idle and the timeout drops the half codeword. A frame with a bad stop bit is handled: the damaged byte is dropped and the next frame starts a new pair (`tb/tb_ecc_pairing.sv`). The internal `dropped` flag is not brought out to a port.
 - The power result is a toggle count from RTL simulation only. It is not a power estimate.
 - Fmax is a nextpnr estimate with unconstrained pins, not a board result.
 - All verification is simulation. There was no formal verification, no gate-level simulation and no FPGA hardware test. Coverage is measured as test-case counts and assertion hit counts, not as tool-collected functional coverage.

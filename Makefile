@@ -5,8 +5,8 @@ PYTHON ?= python3
 .SHELLFLAGS := -o pipefail -c
 RTL := $(wildcard rtl/*.v)
 
-.PHONY: all baud loopback rand rand_feat neg features power synth edge waves_err report clean
-all: baud loopback rand rand_feat neg features power synth edge waves_err
+.PHONY: all baud loopback rand rand_feat neg features power synth edge waves_err ecc_pairing report clean
+all: baud loopback rand rand_feat neg features power synth edge waves_err ecc_pairing
 
 baud:
 	mkdir -p build logs waves
@@ -60,6 +60,12 @@ power:
 	for lp in 0 1; do iverilog -g2012 -P tb_power.LP=$$lp -o build/tbp$$lp tb/tb_power.v $(RTL) && vvp -n build/tbp$$lp; done 2>&1 | tee logs/power_sim.log
 	$(PYTHON) scripts/vcd_toggles.py waves/power_lp0.vcd waves/power_lp1.vcd 2>&1 | tee logs/power_toggles.log
 	gzip -f waves/power_lp*.vcd
+# ECC pairing after a frame with a bad stop bit (Icarus)
+ecc_pairing:
+	mkdir -p build logs
+	iverilog -g2012 -o build/tb_ecc_pairing tb/tb_ecc_pairing.sv $(RTL) && vvp -n build/tb_ecc_pairing 2>&1 | tee logs/ecc_pairing.log
+
+	grep -q "RESULT: PASS" logs/ecc_pairing.log
 synth:
 	mkdir -p build logs waves syn/out
 	scripts/synth_all.sh 2>&1 | tee logs/synth_summary.log
